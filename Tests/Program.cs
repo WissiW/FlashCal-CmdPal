@@ -63,5 +63,31 @@ Assert(!absent.IsAvailable, "absent exe reported unavailable");
 Assert(absent.TryGetAgenda() is null, "absent exe returns null agenda");
 Assert(absent.Join("e1").Ok == false, "absent exe refuses join");
 
+// ---- FlashCalLocator ----
+var lad = @"C:\Users\Sample\AppData\Local";
+var c1 = FlashCalLocator.InstalledCandidates(@"D:\Tools\FlashCal", lad);
+Assert(c1.SequenceEqual([@"D:\Tools\FlashCal\FlashCal.exe", lad + @"\FlashCal-Rust\app\FlashCal.exe", lad + @"\FlashCal-Rust\FlashCal.exe"]), "locator order: registry, app, root");
+Assert(FlashCalLocator.InstalledCandidates(@"D:\Tools\FlashCal\FlashCal.exe", lad)[0] == @"D:\Tools\FlashCal\FlashCal.exe", "locator accepts a full exe path");
+Assert(FlashCalLocator.InstalledCandidates(null, lad).Count == 2, "locator without registry value");
+Assert(FlashCalLocator.InstalledCandidates(lad + @"\FlashCal-Rust\app", lad).Count == 2, "locator drops a duplicate");
+
+const string Reg = @"D:\Tools\FlashCal\FlashCal.exe", App = @"L\FlashCal-Rust\app\FlashCal.exe", Root = @"L\FlashCal-Rust\FlashCal.exe", Bundled = @"P\FlashCal.exe";
+string[] order = [Reg, App, Root];
+string? Pick(Dictionary<string, Version?> present, bool bundled = true)
+    => FlashCalLocator.Choose(order, Bundled, p => p == Bundled ? bundled : present.ContainsKey(p), p => present.TryGetValue(p, out var v) ? v : null);
+Assert(Pick(new() { [Reg] = new(2, 0, 11), [App] = new(2, 0, 11) }) == Reg, "registry copy first");
+Assert(Pick(new() { [Reg] = new(2, 0, 9), [App] = new(2, 0, 10) }) == App, "old registry copy skipped, 2.0.10 accepted");
+Assert(Pick(new() { [Root] = new(2, 0, 12) }) == Root, "root install used when it is the only one");
+Assert(Pick(new() { [Reg] = new(2, 0, 9), [App] = new(1, 3, 0), [Root] = null }) == Bundled, "all installed too old or unversioned: bundled");
+Assert(Pick(new()) == Bundled, "nothing installed: bundled");
+Assert(Pick(new(), bundled: false) is null, "nothing at all: null");
+Assert(Pick(new() { [App] = new(2, 0, 9) }, bundled: false) is null, "too old and no bundled: null, never an old engine");
+Assert(FlashCalLocator.ReadVersion(Path.Combine(AppContext.BaseDirectory, "no-such.exe")) is null, "ReadVersion: missing file");
+var notPe = Path.Combine(Path.GetTempPath(), $"flashcal-not-pe-{Guid.NewGuid():N}.exe");
+File.WriteAllText(notPe, "not a program");
+Assert(FlashCalLocator.ReadVersion(notPe) is null, "ReadVersion: not a PE file");
+File.Delete(notPe);
+Assert(FlashCalLocator.ReadVersion(typeof(FlashCalClient).Assembly.Location) is not null, "ReadVersion: reads a real FileVersion");
+
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
 return failures == 0 ? 0 : 1;
