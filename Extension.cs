@@ -6,7 +6,7 @@ using Microsoft.CommandPalette.Extensions.Toolkit;
 namespace FlashCalCmdPal;
 
 [Guid("7B5FDE8B-4C91-4F5C-8F4B-CA9C54C76C1A")]
-public sealed class FlashCalCmdPalExtension : IExtension, IDisposable
+public sealed partial class FlashCalCmdPalExtension : IExtension, IDisposable
 {
     private readonly ManualResetEvent _disposed;
     private readonly FlashCalCommandsProvider _provider = new();
@@ -15,7 +15,7 @@ public sealed class FlashCalCmdPalExtension : IExtension, IDisposable
     public void Dispose() => _disposed.Set();
 }
 
-public sealed class FlashCalCommandsProvider : CommandProvider
+public sealed partial class FlashCalCommandsProvider : CommandProvider
 {
     private readonly ICommandItem[] _commands;
     public FlashCalCommandsProvider()
@@ -33,7 +33,7 @@ public sealed class FlashCalCommandsProvider : CommandProvider
     public override ICommandItem[] TopLevelCommands() => _commands;
 }
 
-public sealed class JoinNextMeetingCommand : InvokableCommand
+public sealed partial class JoinNextMeetingCommand : InvokableCommand
 {
     public JoinNextMeetingCommand() { Name = "Join"; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
     public override ICommandResult Invoke()
@@ -46,7 +46,7 @@ public sealed class JoinNextMeetingCommand : InvokableCommand
     }
 }
 
-public sealed class CopyFreeSlotsCommand : InvokableCommand
+public sealed partial class CopyFreeSlotsCommand : InvokableCommand
 {
     public CopyFreeSlotsCommand() { Name = "Copy"; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
     public override ICommandResult Invoke()
@@ -59,13 +59,13 @@ public sealed class CopyFreeSlotsCommand : InvokableCommand
     }
 }
 
-public sealed class OpenFlashCalCommand : InvokableCommand
+public sealed partial class OpenFlashCalCommand : InvokableCommand
 {
     public OpenFlashCalCommand() { Name = "Open"; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
     public override ICommandResult Invoke() => new FlashCalClient().OpenFlashCal() ? CommandResult.ShowToast("FlashCal opened.") : CommandResult.ShowToast("FlashCal is not installed.");
 }
 
-public sealed class AgendaPage : ListPage
+public sealed partial class AgendaPage : ListPage
 {
     public AgendaPage() { Title = "Today and upcoming agenda"; Name = "Agenda"; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
     public override IListItem[] GetItems()
@@ -94,7 +94,7 @@ public sealed class AgendaPage : ListPage
     }
 }
 
-public sealed class JoinMeetingCommand : InvokableCommand
+public sealed partial class JoinMeetingCommand : InvokableCommand
 {
     private readonly string _id;
     public JoinMeetingCommand(string id) { _id = id; Name = "Join"; }

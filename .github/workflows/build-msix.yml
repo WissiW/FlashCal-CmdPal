@@ -35,13 +35,15 @@ jobs:
       - name: Restore
         run: dotnet restore FlashCalCmdPal.csproj
 
+      # Self-contained: a clean PC (Store certification included) may not have .NET 10.
+      # Release publishes are trimmed (FlashCalCmdPal.csproj), as in the official template.
       - name: Publish to a deterministic path
         run: >
           dotnet publish FlashCalCmdPal.csproj
           -c Release
           -r ${{ matrix.rid }}
           -p:Platform=${{ matrix.platform }}
-          --self-contained false
+          --self-contained true
           -o publish/${{ matrix.rid }}
 
       - name: Fetch the FlashCal engine from its release
