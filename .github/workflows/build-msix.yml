@@ -1,53 +1,118 @@
 name: build-msix
+
 on:
   workflow_dispatch:
   push:
+    branches: [main]
     tags: ['v*']
+
+env:
+  FLASHCAL_TAG: v2.0.6
+  FLASHCAL_REPO: WissiW/FlashCal
+  APP_VERSION: 0.1.0.0
+
 jobs:
   build:
+    name: build ${{ matrix.rid }}
     strategy:
+      fail-fast: false
       matrix:
-        rid: [win-x64, win-arm64]
+        include:
+          - rid: win-x64
+            platform: x64
+            msixname: FlashCalCmdPal_x64.msix
+          - rid: win-arm64
+            platform: ARM64
+            msixname: FlashCalCmdPal_arm64.msix
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+
       - name: Restore
         run: dotnet restore FlashCalCmdPal.csproj
-      - name: Publish
-        run: dotnet publish FlashCalCmdPal.csproj -c Release -r ${{ matrix.rid }} --self-contained false -p:Platform=${{ matrix.rid == 'win-x64' && 'x64' || 'ARM64' }} -o publish/${{ matrix.rid }}
-      - name: Bundle FlashCal payload
+
+      - name: Build
+        run: dotnet build FlashCalCmdPal.csproj -c Release -r ${{ matrix.rid }} -p:Platform=${{ matrix.platform }} --no-restore
+
+      - name: Fetch the FlashCal engine from its release
         shell: pwsh
         run: |
-          $flashcal = "payload/${{ matrix.rid }}/FlashCal.exe"
-          if (-not (Test-Path $flashcal)) { throw "Missing $flashcal" }
-          Copy-Item $flashcal publish/${{ matrix.rid }}/FlashCal.exe
-      - name: Pack MSIX
+          $asset = if ('${{ matrix.rid }}' -eq 'win-arm64') { 'FlashCal-win-arm64.zip' } else { 'FlashCal-win-x64.zip' }
+          $url = "https://github.com/$env:FLASHCAL_REPO/releases/download/$env:FLASHCAL_TAG/$asset"
+          Write-Host "Downloading $url"
+          Invoke-WebRequest -Uri $url -OutFile flashcal.zip -UseBasicParsing
+          Expand-Archive flashcal.zip -DestinationPath flashcal-extract -Force
+          $exe = Get-ChildItem flashcal-extract -Recurse -Filter 'FlashCal.exe' | Select-Object -First 1
+          if (-not $exe) { throw "FlashCal.exe not found in $asset" }
+          New-Item -ItemType Directory -Force payload | Out-Null
+          Copy-Item $exe.FullName payload/FlashCal.exe
+          Write-Host "Engine staged: $($exe.Length) bytes"
+
+      - name: Stage the MSIX payload
         shell: pwsh
         run: |
-          $makeappx = Get-ChildItem "$env:ProgramFiles(x86)/Windows Kits/10/bin/*/${{ matrix.rid == 'win-x64' && 'x64' || 'arm64' }}/makeappx.exe" | Select-Object -First 1
-          & $makeappx.FullName pack /d publish/${{ matrix.rid }} /p FlashCalCmdPal_${{ matrix.rid }}.msix /o
+          $out = "bin/Release/net10.0-windows10.0.26100.0/${{ matrix.rid }}"
+          if (-not (Test-Path $out)) { throw "Build output missing: $out" }
+          $pkg = "package/${{ matrix.rid }}"
+          if (Test-Path $pkg) { Remove-Item $pkg -Recurse -Force }
+          New-Item -ItemType Directory -Path $pkg -Force | Out-Null
+          Copy-Item "$out/*" $pkg -Recurse -Force
+          Remove-Item "$pkg/*.pdb" -Force -ErrorAction SilentlyContinue
+          Copy-Item payload/FlashCal.exe "$pkg/FlashCal.exe" -Force
+          Copy-Item Package.appxmanifest "$pkg/AppxManifest.xml" -Force
+          Copy-Item Assets "$pkg/Assets" -Recurse -Force
+          Get-ChildItem $pkg -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
+
+      - name: Pack the unsigned MSIX
+        shell: pwsh
+        run: |
+          $makeappx = Get-ChildItem "$env:ProgramFiles(x86)/Windows Kits/10/bin/*/${{ matrix.platform }}/makeappx.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makeappx) {
+            $makeappx = Get-ChildItem "${env:ProgramFiles}/Windows Kits/10/bin/*/x64/makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          }
+          Write-Host "Using $($makeappx.FullName)"
+          & $makeappx.FullName pack /d "package/${{ matrix.rid }}" /p "${{ matrix.msixname }}" /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx failed with $LASTEXITCODE" }
+          Write-Host "Packed ${{ matrix.msixname }}: $((Get-Item '${{ matrix.msixname }}').Length) bytes, unsigned"
+
       - uses: actions/upload-artifact@v4
         with:
           name: FlashCalCmdPal-${{ matrix.rid }}
-          path: FlashCalCmdPal_${{ matrix.rid }}.msix
+          path: ${{ matrix.msixname }}
+          if-no-files-found: error
+
   bundle:
+    name: bundle msixbundle
     needs: build
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
-        with: { path: msix }
-      - name: Bundle
+        with:
+          path: artifacts
+
+      - name: Build the unsigned bundle
         shell: pwsh
         run: |
-          $makeappxbundle = Get-ChildItem "$env:ProgramFiles(x86)/Windows Kits/10/bin/*/x64/makeappx.exe" | Select-Object -First 1
-          New-Item -ItemType Directory -Force bundle | Out-Null
-          Copy-Item msix/FlashCalCmdPal-win-x64/FlashCalCmdPal_win-x64.msix bundle/FlashCalCmdPal_x64.msix
-          Copy-Item msix/FlashCalCmdPal-win-arm64/FlashCalCmdPal_win-arm64.msix bundle/FlashCalCmdPal_arm64.msix
-          & $makeappxbundle.FullName bundle /bv 0.1.0.0 /p FlashCalCmdPal_0.1_Bundle.msixbundle /o
+          $bundle = "bundle"
+          if (Test-Path $bundle) { Remove-Item $bundle -Recurse -Force }
+          New-Item -ItemType Directory -Path $bundle -Force | Out-Null
+          Copy-Item artifacts/FlashCalCmdPal-win-x64/FlashCalCmdPal_x64.msix "$bundle/FlashCalCmdPal_x64.msix"
+          Copy-Item artifacts/FlashCalCmdPal-win-arm64/FlashCalCmdPal_arm64.msix "$bundle/FlashCalCmdPal_arm64.msix"
+          Get-ChildItem $bundle | Select-Object Name, Length | Format-Table -AutoSize
+
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          Write-Host "Using $($makeappx.FullName)"
+          $out = "FlashCalCmdPal_${{ env.APP_VERSION }}_Bundle.msixbundle"
+          & $makeappx.FullName bundle /d $bundle /p $out /bv $env:APP_VERSION /o
+          if ($LASTEXITCODE -ne 0) { throw "makeappx bundle failed with $LASTEXITCODE" }
+          Write-Host "Bundled $out : $((Get-Item $out).Length) bytes, unsigned"
+
       - uses: actions/upload-artifact@v4
         with:
           name: FlashCalCmdPal-bundle
-          path: FlashCalCmdPal_0.1_Bundle.msixbundle
+          path: '*.msixbundle'
+          if-no-files-found: error
