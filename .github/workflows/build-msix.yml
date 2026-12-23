@@ -35,6 +35,11 @@ jobs:
       - name: Restore
         run: dotnet restore FlashCalCmdPal.csproj
 
+      # Unit tests and the captured FlashCal 2.0.11 samples; the runner is x64.
+      - name: Run the tests
+        if: matrix.rid == 'win-x64'
+        run: dotnet run --project Tests/FlashCalCmdPal.Tests.csproj -c Debug -p:Platform=x64
+
       # Self-contained: a clean PC (Store certification included) may not have .NET 10.
       # Release publishes are trimmed (FlashCalCmdPal.csproj), as in the official template.
       - name: Publish to a deterministic path
