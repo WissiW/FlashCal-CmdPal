@@ -35,8 +35,14 @@ jobs:
       - name: Restore
         run: dotnet restore FlashCalCmdPal.csproj
 
-      - name: Build
-        run: dotnet build FlashCalCmdPal.csproj -c Release -r ${{ matrix.rid }} -p:Platform=${{ matrix.platform }} --no-restore
+      - name: Publish to a deterministic path
+        run: >
+          dotnet publish FlashCalCmdPal.csproj
+          -c Release
+          -r ${{ matrix.rid }}
+          -p:Platform=${{ matrix.platform }}
+          --self-contained false
+          -o publish/${{ matrix.rid }}
 
       - name: Fetch the FlashCal engine from its release
         shell: pwsh
@@ -49,14 +55,15 @@ jobs:
           $exe = Get-ChildItem flashcal-extract -Recurse -Filter 'FlashCal.exe' | Select-Object -First 1
           if (-not $exe) { throw "FlashCal.exe not found in $asset" }
           New-Item -ItemType Directory -Force payload | Out-Null
-          Copy-Item $exe.FullName payload/FlashCal.exe
-          Write-Host "Engine staged: $($exe.Length) bytes"
+          Copy-Item $exe.FullName payload/FlashCal.exe -Force
+          Write-Host "Engine staged: $((Get-Item payload/FlashCal.exe).Length) bytes"
 
       - name: Stage the MSIX payload
         shell: pwsh
         run: |
-          $out = "bin/Release/net10.0-windows10.0.26100.0/${{ matrix.rid }}"
-          if (-not (Test-Path $out)) { throw "Build output missing: $out" }
+          $out = "publish/${{ matrix.rid }}"
+          if (-not (Test-Path $out)) { throw "Publish output missing: $out" }
+          if (-not (Test-Path "$out/FlashCalCmdPal.dll")) { throw "FlashCalCmdPal.dll missing in $out" }
           $pkg = "package/${{ matrix.rid }}"
           if (Test-Path $pkg) { Remove-Item $pkg -Recurse -Force }
           New-Item -ItemType Directory -Path $pkg -Force | Out-Null
@@ -65,15 +72,16 @@ jobs:
           Copy-Item payload/FlashCal.exe "$pkg/FlashCal.exe" -Force
           Copy-Item Package.appxmanifest "$pkg/AppxManifest.xml" -Force
           Copy-Item Assets "$pkg/Assets" -Recurse -Force
+          foreach ($f in 'AppxManifest.xml','FlashCal.exe','Assets/StoreLogo.png') {
+            if (-not (Test-Path "$pkg/$f")) { throw "Staging incomplete: $f" }
+          }
           Get-ChildItem $pkg -Recurse -File | Select-Object FullName, Length | Format-Table -AutoSize
 
       - name: Pack the unsigned MSIX
         shell: pwsh
         run: |
-          $makeappx = Get-ChildItem "$env:ProgramFiles(x86)/Windows Kits/10/bin/*/${{ matrix.platform }}/makeappx.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $makeappx) {
-            $makeappx = Get-ChildItem "${env:ProgramFiles}/Windows Kits/10/bin/*/x64/makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-          }
+          $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/makeappx.exe" -ErrorAction SilentlyContinue | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makeappx) { throw "makeappx.exe not found in the Windows SDK" }
           Write-Host "Using $($makeappx.FullName)"
           & $makeappx.FullName pack /d "package/${{ matrix.rid }}" /p "${{ matrix.msixname }}" /o
           if ($LASTEXITCODE -ne 0) { throw "makeappx failed with $LASTEXITCODE" }
@@ -105,6 +113,7 @@ jobs:
           Get-ChildItem $bundle | Select-Object Name, Length | Format-Table -AutoSize
 
           $makeappx = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/*/x64/makeappx.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $makeappx) { throw "makeappx.exe not found in the Windows SDK" }
           Write-Host "Using $($makeappx.FullName)"
           $out = "FlashCalCmdPal_${{ env.APP_VERSION }}_Bundle.msixbundle"
           & $makeappx.FullName bundle /d $bundle /p $out /bv $env:APP_VERSION /o
