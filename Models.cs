@@ -38,7 +38,36 @@ public sealed record Meeting(
     string? Location,
     bool HasJoinLink);
 
-public sealed record Agenda(SyncState State, IReadOnlyList<Meeting> Meetings, string FreeSlotsText, string FreeSlotsRefusal);
+public sealed record Agenda(SyncState State, IReadOnlyList<Meeting> Meetings, string FreeSlotsText, string FreeSlotsRefusal)
+{
+    /// <summary>
+    /// What "Copy free slots" may say. A refusal reason always wins (FlashCal cannot tell, so
+    /// nothing is copied); a healthy sync with an empty text means no free time; only a healthy
+    /// sync with text yields something to copy.
+    /// </summary>
+    public FreeSlotsAnswer FreeSlots
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(FreeSlotsRefusal)) return FreeSlotsAnswer.CantTell(FreeSlotsRefusal);
+            if (!State.IsHealthy) return FreeSlotsAnswer.CantTell(State.Describe());
+            return string.IsNullOrWhiteSpace(FreeSlotsText) ? FreeSlotsAnswer.NoFreeTime : FreeSlotsAnswer.Copy(FreeSlotsText);
+        }
+    }
+}
+
+public enum FreeSlotsKind { Copy, NoFreeTime, CantTell }
+
+/// <summary>One answer for "Copy free slots": the text to copy (Copy only) and the toast line.</summary>
+public sealed record FreeSlotsAnswer(FreeSlotsKind Kind, string TextToCopy, string Message)
+{
+    public static FreeSlotsAnswer Copy(string text) => new(FreeSlotsKind.Copy, text, "Free slots copied.");
+
+    public static readonly FreeSlotsAnswer NoFreeTime = new(FreeSlotsKind.NoFreeTime, "", "No free time left today. Nothing copied.");
+
+    public static FreeSlotsAnswer CantTell(string reason)
+        => new(FreeSlotsKind.CantTell, "", $"Can't tell your free time right now. {reason.Trim()}".Trim());
+}
 
 /// <summary>What the extension can honestly report when FlashCal itself is not installed.</summary>
 public static class FlashCalStates

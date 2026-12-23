@@ -42,7 +42,7 @@ public sealed partial class JoinNextMeetingCommand : InvokableCommand
         if (agenda is null) return CommandResult.ShowToast("FlashCal did not answer.");
         var meeting = agenda.Meetings.FirstOrDefault(m => m.End >= DateTimeOffset.Now && m.HasJoinLink);
         return meeting is null ? CommandResult.ShowToast(agenda.State.IsHealthy ? "No current or upcoming meeting with a join link." : agenda.State.Describe()) :
-            new FlashCalClient().Join(meeting.Id).Ok ? CommandResult.ShowToast("Opening in FlashCal.") : CommandResult.ShowToast("FlashCal could not join that meeting.");
+            CommandResult.ShowToast(new FlashCalClient().Join(meeting.Id).Detail);
     }
 }
 
@@ -53,9 +53,9 @@ public sealed partial class CopyFreeSlotsCommand : InvokableCommand
     {
         var agenda = new FlashCalClient().TryGetAgenda();
         if (agenda is null) return CommandResult.ShowToast("FlashCal did not answer. Free slots are hidden.");
-        if (!agenda.State.IsHealthy || string.IsNullOrWhiteSpace(agenda.FreeSlotsText)) return CommandResult.ShowToast(agenda.State.IsHealthy ? "FlashCal reports no free time in this window." : agenda.State.Describe());
-        ClipboardHelper.SetText(agenda.FreeSlotsText);
-        return CommandResult.ShowToast("Free slots copied.");
+        var answer = agenda.FreeSlots;
+        if (answer.Kind == FreeSlotsKind.Copy) ClipboardHelper.SetText(answer.TextToCopy);
+        return CommandResult.ShowToast(answer.Message);
     }
 }
 
@@ -98,5 +98,5 @@ public sealed partial class JoinMeetingCommand : InvokableCommand
 {
     private readonly string _id;
     public JoinMeetingCommand(string id) { _id = id; Name = "Join"; }
-    public override ICommandResult Invoke() => new FlashCalClient().Join(_id).Ok ? CommandResult.ShowToast("Opening in FlashCal.") : CommandResult.ShowToast("FlashCal could not join that meeting.");
+    public override ICommandResult Invoke() => CommandResult.ShowToast(new FlashCalClient().Join(_id).Detail);
 }

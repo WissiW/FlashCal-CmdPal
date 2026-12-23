@@ -63,6 +63,47 @@ Assert(!absent.IsAvailable, "absent exe reported unavailable");
 Assert(absent.TryGetAgenda() is null, "absent exe returns null agenda");
 Assert(absent.Join("e1").Ok == false, "absent exe refuses join");
 
+// ---- Captured FlashCal 2.0.11 output (Tests/samples, fictional data) ----
+string Sample(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples", name));
+
+var okSlots = FlashCalClient.Parse(Sample("cmdpal-json-ok-slots.json"));
+Assert(okSlots.State.IsHealthy && okSlots.Meetings.Count == 3, "sample ok-slots: healthy, 3 meetings");
+Assert(okSlots.FreeSlots.Kind == FreeSlotsKind.Copy && okSlots.FreeSlots.TextToCopy == okSlots.FreeSlotsText && okSlots.FreeSlotsText.Length > 0, "sample ok-slots: copies FlashCal's own text");
+Assert(okSlots.FreeSlots.Message == "Free slots copied.", "sample ok-slots: toast");
+Assert(okSlots.Meetings.Single(m => m.Id == "sample-no-link").HasJoinLink == false, "sample ok-slots: meeting without link flagged");
+
+var okNone = FlashCalClient.Parse(Sample("cmdpal-json-ok-noslots.json"));
+Assert(okNone.State.IsHealthy && okNone.FreeSlotsText == "" && okNone.FreeSlotsRefusal == "", "sample ok-noslots: ok, empty text, no refusal");
+Assert(okNone.FreeSlots.Kind == FreeSlotsKind.NoFreeTime, "sample ok-noslots: no free time");
+Assert(okNone.FreeSlots.TextToCopy == "" && okNone.FreeSlots.Message.StartsWith("No free time"), "sample ok-noslots: nothing copied, says no free time");
+
+var okUncovered = FlashCalClient.Parse(Sample("cmdpal-json-ok-uncovered.json"));
+Assert(okUncovered.State.IsHealthy && okUncovered.FreeSlotsRefusal != "", "sample ok-uncovered: ok but refused");
+Assert(okUncovered.FreeSlots.Kind == FreeSlotsKind.CantTell, "sample ok-uncovered: can't tell, not 'no free time'");
+Assert(okUncovered.FreeSlots.TextToCopy == "", "sample ok-uncovered: nothing copied");
+Assert(okUncovered.FreeSlots.Message.StartsWith("Can't tell your free time right now.") && okUncovered.FreeSlots.Message.Contains(okUncovered.FreeSlotsRefusal), "sample ok-uncovered: says why");
+
+foreach (var name in new[] { "stale", "failed", "empty" })
+{
+    var a = FlashCalClient.Parse(Sample($"cmdpal-json-{name}.json"));
+    Assert(a.State.Status == name, $"sample {name}: status");
+    Assert(a.FreeSlots.Kind == FreeSlotsKind.CantTell && a.FreeSlots.TextToCopy == "", $"sample {name}: can't tell, nothing copied");
+    Assert(a.FreeSlots.Message.Contains(a.FreeSlotsRefusal), $"sample {name}: FlashCal's reason shown");
+}
+
+// A refusal wins even if a text came with it, and a sick sync never copies.
+Assert(new Agenda(new SyncState("ok", null, "", true), [], "09:00-10:00", "Not sure").FreeSlots.Kind == FreeSlotsKind.CantTell, "refusal beats text");
+Assert(new Agenda(new SyncState("stale", null, "old", false), [], "09:00-10:00", "").FreeSlots.Kind == FreeSlotsKind.CantTell, "stale with text still can't tell");
+
+// ---- --cmdpal-join exit codes (frozen contract) ----
+Assert(FlashCalClient.DescribeJoin(0) == (true, "Opening in FlashCal."), "join exit 0 opens");
+Assert(FlashCalClient.DescribeJoin(3) == (false, "This meeting has no join link."), "join exit 3: no join link");
+Assert(!FlashCalClient.DescribeJoin(2).Ok && FlashCalClient.DescribeJoin(2).Detail.Contains("Refresh"), "join exit 2: refused, refresh");
+Assert(!FlashCalClient.DescribeJoin(1).Ok && !FlashCalClient.DescribeJoin(-1).Ok, "join other codes fail");
+Assert(Sample("cmdpal-join-no-link.exit3.json").Contains("no-join-link"), "sample exit 3 reply");
+Assert(Sample("cmdpal-join-unknown.exit2.json").Contains("unknown-event-id"), "sample exit 2 reply");
+Assert(new FlashCalClient(() => Environment.ProcessPath).Join("https://evil.example/x").Ok == false, "join refuses a raw url before running anything");
+
 // ---- FlashCalLocator ----
 var lad = @"C:\Users\Sample\AppData\Local";
 var c1 = FlashCalLocator.InstalledCandidates(@"D:\Tools\FlashCal", lad);
@@ -88,6 +129,28 @@ File.WriteAllText(notPe, "not a program");
 Assert(FlashCalLocator.ReadVersion(notPe) is null, "ReadVersion: not a PE file");
 File.Delete(notPe);
 Assert(FlashCalLocator.ReadVersion(typeof(FlashCalClient).Assembly.Location) is not null, "ReadVersion: reads a real FileVersion");
+
+// ---- Optional: the real engine against the fictional profiles (local runs only) ----
+// FLASHCAL_TEST_EXE = a FlashCal.exe (2.0.10+); FLASHCAL_TEST_DATA = a folder holding one
+// LOCALAPPDATA-shaped profile per sample name (ok-slots, ok-noslots, ...). Never joins a real link.
+var liveExe = Environment.GetEnvironmentVariable("FLASHCAL_TEST_EXE");
+var liveData = Environment.GetEnvironmentVariable("FLASHCAL_TEST_DATA");
+if (!string.IsNullOrWhiteSpace(liveExe) && !string.IsNullOrWhiteSpace(liveData))
+{
+    var engine = new FlashCalClient(() => liveExe);
+    void Profile(string name) => Environment.SetEnvironmentVariable("LOCALAPPDATA", Path.Combine(liveData, name));
+    Profile("ok-noslots");
+    Assert(engine.TryGetAgenda(TimeSpan.FromSeconds(20))?.FreeSlots.Kind == FreeSlotsKind.NoFreeTime, "live engine ok-noslots: no free time");
+    Profile("ok-uncovered");
+    Assert(engine.TryGetAgenda(TimeSpan.FromSeconds(20))?.FreeSlots.Kind == FreeSlotsKind.CantTell, "live engine ok-uncovered: can't tell");
+    Profile("ok-slots");
+    Assert(engine.TryGetAgenda(TimeSpan.FromSeconds(20))?.FreeSlots.Kind == FreeSlotsKind.Copy, "live engine ok-slots: copy");
+    Assert(engine.Join("sample-no-link") == (false, "This meeting has no join link."), "live engine join exit 3");
+    Assert(engine.Join("not-a-real-event").Detail.Contains("Refresh"), "live engine join exit 2");
+    Profile("empty");
+    Assert(engine.TryGetAgenda(TimeSpan.FromSeconds(20))?.State.IsEmpty == true, "live engine empty");
+}
+else Console.WriteLine("SKIP live engine checks (set FLASHCAL_TEST_EXE and FLASHCAL_TEST_DATA)");
 
 Console.WriteLine(failures == 0 ? "ALL TESTS PASSED" : $"{failures} TEST(S) FAILED");
 return failures == 0 ? 0 : 1;

@@ -8,4 +8,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="..\FlashCalCmdPal.csproj" /></ItemGroup>
+  <!-- Captured FlashCal 2.0.11 contract output (fictional data), read by the tests. -->
+  <ItemGroup><None Update="samples\**" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>

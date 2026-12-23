@@ -111,7 +111,7 @@ public sealed class FlashCalClient
     {
         var exe = ExecutablePath;
         if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return (false, "FlashCal is not installed.");
-        if (string.IsNullOrWhiteSpace(eventId)) return (false, "No event selected.");
+        if (string.IsNullOrWhiteSpace(eventId) || LooksLikeUrl(eventId)) return (false, "No meeting selected.");
 
         try
         {
@@ -124,17 +124,31 @@ public sealed class FlashCalClient
             };
             using var p = Process.Start(psi);
             if (p is null) return (false, "FlashCal could not be started.");
-            string output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(5000);
-            return p.ExitCode == 0
-                ? (true, "Opening in FlashCal.")
-                : (false, output.Contains("no-join-link") ? "This meeting has no join link." : "FlashCal could not join that meeting.");
+            var outTask = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(5000))
+            {
+                try { p.Kill(entireProcessTree: true); } catch { /* already gone */ }
+                return (false, "FlashCal did not answer.");
+            }
+            return DescribeJoin(p.ExitCode);
         }
         catch
         {
             return (false, "FlashCal did not answer.");
         }
     }
+
+    /// <summary>
+    /// What a --cmdpal-join exit code means (frozen contract): 0 opened, 2 unknown or refused id,
+    /// 3 a known meeting without a join link. Public so the tests pin every code.
+    /// </summary>
+    public static (bool Ok, string Detail) DescribeJoin(int exitCode) => exitCode switch
+    {
+        0 => (true, "Opening in FlashCal."),
+        3 => (false, "This meeting has no join link."),
+        2 => (false, "FlashCal could not open this meeting. Refresh the agenda and try again."),
+        _ => (false, "FlashCal could not join that meeting."),
+    };
 
     /// <summary>Asks FlashCal to open its own flyout.</summary>
     public bool OpenFlashCal()
