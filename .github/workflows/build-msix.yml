@@ -7,7 +7,7 @@ on:
     tags: ['v*']
 
 env:
-  FLASHCAL_TAG: v2.0.6
+  FLASHCAL_TAG: v2.0.11
   FLASHCAL_REPO: WissiW/FlashCal
   APP_VERSION: 0.1.0.0
 
@@ -58,6 +58,16 @@ jobs:
           Copy-Item $exe.FullName payload/FlashCal.exe -Force
           Write-Host "Engine staged: $((Get-Item payload/FlashCal.exe).Length) bytes"
 
+      # Fails the build when the engine is not the tagged version or does not answer the
+      # Command Palette contract. The hosted runner is x64: the ARM64 engine gets its version
+      # and CPU checked here, and is run by the engine-smoke-arm64 job on an ARM64 runner.
+      - name: Smoke-test the engine
+        shell: pwsh
+        run: |
+          $arch = if ('${{ matrix.rid }}' -eq 'win-arm64') { 'arm64' } else { 'x64' }
+          $noRun = $arch -ne 'x64'
+          ./scripts/engine-smoke.ps1 -Exe payload/FlashCal.exe -Tag $env:FLASHCAL_TAG -Arch $arch -NoRun:$noRun
+
       - name: Stage the MSIX payload
         shell: pwsh
         run: |
@@ -106,9 +116,26 @@ jobs:
           path: ${{ matrix.msixname }}
           if-no-files-found: error
 
+  engine-smoke-arm64:
+    name: engine smoke win-arm64
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run the ARM64 engine against the contract
+        shell: pwsh
+        run: |
+          $url = "https://github.com/$env:FLASHCAL_REPO/releases/download/$env:FLASHCAL_TAG/FlashCal-win-arm64.zip"
+          Write-Host "Downloading $url"
+          Invoke-WebRequest -Uri $url -OutFile flashcal.zip -UseBasicParsing
+          Expand-Archive flashcal.zip -DestinationPath flashcal-extract -Force
+          $exe = Get-ChildItem flashcal-extract -Recurse -Filter 'FlashCal.exe' | Select-Object -First 1
+          if (-not $exe) { throw "FlashCal.exe not found in FlashCal-win-arm64.zip" }
+          ./scripts/engine-smoke.ps1 -Exe $exe.FullName -Tag $env:FLASHCAL_TAG -Arch arm64
+
   bundle:
     name: bundle msixbundle
-    needs: build
+    needs: [build, engine-smoke-arm64]
     runs-on: windows-latest
     steps:
       - uses: actions/download-artifact@v4
