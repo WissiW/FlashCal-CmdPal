@@ -1,21 +1,26 @@
-# FlashCal for PowerToys Command Palette
+# FlashCal for Command Palette
 
-**Requires PowerToys Command Palette.** FlashCal adds four keyboard-searchable commands: join the current or next meeting, view today's and upcoming agenda, copy free slots calculated by FlashCal, and open FlashCal.
+Requires PowerToys with Command Palette turned on. The commands live in Command Palette.
 
-FlashCal remains the only calendar engine. The extension does not parse calendar cache files or invitation bodies. It receives a minimal read-only agenda through FlashCal's local contract. Join actions use event IDs only; FlashCal validates every ID and link before opening a meeting.
+FlashCal is included. Connect your calendar once in FlashCal: Microsoft 365 through the Work IQ CLI (installed separately), or one or more ICS links.
 
-No telemetry. No attendee lists in Command Palette data. No event creation, RSVP, Dock pin, Work IQ login, or duplicate reminders.
+## Description
 
-## Policy 10.3 tester instructions
+See your next meetings and free time without leaving the keyboard. Open Command Palette, type "flashcal", and pick a command:
 
-1. Install PowerToys with Command Palette enabled.
-2. Install FlashCal, or use the bundled FlashCal executable in the package.
-3. Add a clean sample calendar or local ICS feed in FlashCal.
-4. Open Command Palette with **Win+Alt+Space**.
-5. Search each command:
-   - **Join next meeting**
-   - **Today and upcoming agenda**
-   - **Copy free slots**
-   - **Open FlashCal**
-6. Test once with a fresh sync and once with a failed or stale sync. The extension must show the refusal reason and must not show free time when sync data is stale or failed.
-7. Use sample meetings only. Do not submit private meeting data in screenshots or reports.
+- Join next meeting: opens the current or next meeting that has a join link.
+- Today and upcoming agenda: your meetings for the next seven days.
+- Copy free slots: copies today's free time, as FlashCal works it out.
+- Open FlashCal: opens the FlashCal flyout.
+
+When the calendar is out of date or the last sync failed, the extension says so and does not guess your free time.
+
+No account of its own, no telemetry. See PRIVACY.md.
+
+## Notes for certification (Policy 10.3)
+
+1. Install PowerToys and turn on Command Palette.
+2. Install this package, then open Command Palette (Win+Alt+Space by default) and type "flashcal".
+3. Run "Open FlashCal", go to Calendars > Add ICS feed and paste any public https or webcal ICS link. Wait for the first sync.
+4. Run each command. "Copy free slots" copies text only when the sync is fresh; otherwise it shows the reason.
+5. Please use sample calendars only in screenshots or reports.
