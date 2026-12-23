@@ -1,0 +1,53 @@
+name: build-msix
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+jobs:
+  build:
+    strategy:
+      matrix:
+        rid: [win-x64, win-arm64]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Restore
+        run: dotnet restore FlashCalCmdPal.csproj
+      - name: Publish
+        run: dotnet publish FlashCalCmdPal.csproj -c Release -r ${{ matrix.rid }} --self-contained false -p:Platform=${{ matrix.rid == 'win-x64' && 'x64' || 'ARM64' }} -o publish/${{ matrix.rid }}
+      - name: Bundle FlashCal payload
+        shell: pwsh
+        run: |
+          $flashcal = "payload/${{ matrix.rid }}/FlashCal.exe"
+          if (-not (Test-Path $flashcal)) { throw "Missing $flashcal" }
+          Copy-Item $flashcal publish/${{ matrix.rid }}/FlashCal.exe
+      - name: Pack MSIX
+        shell: pwsh
+        run: |
+          $makeappx = Get-ChildItem "$env:ProgramFiles(x86)/Windows Kits/10/bin/*/${{ matrix.rid == 'win-x64' && 'x64' || 'arm64' }}/makeappx.exe" | Select-Object -First 1
+          & $makeappx.FullName pack /d publish/${{ matrix.rid }} /p FlashCalCmdPal_${{ matrix.rid }}.msix /o
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FlashCalCmdPal-${{ matrix.rid }}
+          path: FlashCalCmdPal_${{ matrix.rid }}.msix
+  bundle:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: msix }
+      - name: Bundle
+        shell: pwsh
+        run: |
+          $makeappxbundle = Get-ChildItem "$env:ProgramFiles(x86)/Windows Kits/10/bin/*/x64/makeappx.exe" | Select-Object -First 1
+          New-Item -ItemType Directory -Force bundle | Out-Null
+          Copy-Item msix/FlashCalCmdPal-win-x64/FlashCalCmdPal_win-x64.msix bundle/FlashCalCmdPal_x64.msix
+          Copy-Item msix/FlashCalCmdPal-win-arm64/FlashCalCmdPal_win-arm64.msix bundle/FlashCalCmdPal_arm64.msix
+          & $makeappxbundle.FullName bundle /bv 0.1.0.0 /p FlashCalCmdPal_0.1_Bundle.msixbundle /o
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FlashCalCmdPal-bundle
+          path: FlashCalCmdPal_0.1_Bundle.msixbundle

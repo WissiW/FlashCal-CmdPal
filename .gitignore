@@ -1,0 +1,19 @@
+# Build output
+bin/
+obj/
+publish/
+package/
+
+# Signing material — never commit the private key
+devcert.pfx
+devcert.cer
+*.pfx
+
+# Packaged artifacts
+*.msix
+*.msixbundle
+*.appx
+
+# Local scratch
+*.user
+.vs/
