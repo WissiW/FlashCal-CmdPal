@@ -80,7 +80,8 @@ jobs:
           $ns = New-Object System.Xml.XmlNamespaceManager($xml.NameTable)
           $ns.AddNamespace('f', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
           $identity = $xml.SelectSingleNode('/f:Package/f:Identity', $ns)
-          $identity.SetAttribute('ProcessorArchitecture', '${{ matrix.platform }}')
+          $arch = if ('${{ matrix.rid }}' -eq 'win-arm64') { 'arm64' } else { 'x64' }
+          $identity.SetAttribute('ProcessorArchitecture', $arch)
           $xml.Save($manifest)
           Write-Host "Manifest architecture: $($identity.GetAttribute('ProcessorArchitecture'))"
 
