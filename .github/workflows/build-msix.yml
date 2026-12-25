@@ -9,7 +9,7 @@ on:
 env:
   FLASHCAL_TAG: v2.0.11
   FLASHCAL_REPO: WissiW/FlashCal
-  APP_VERSION: 0.1.0.0
+  APP_VERSION: 1.0.2.0  # Store version: raise it on every Store update (1.0.1.0 is already in the Store)
 
 jobs:
   build:
@@ -99,6 +99,7 @@ jobs:
           $identity = $xml.SelectSingleNode('/f:Package/f:Identity', $ns)
           $arch = if ('${{ matrix.rid }}' -eq 'win-arm64') { 'arm64' } else { 'x64' }
           $identity.SetAttribute('ProcessorArchitecture', $arch)
+          $identity.SetAttribute('Version', $env:APP_VERSION)
           $xml.Save($manifest)
           Write-Host "Manifest architecture: $($identity.GetAttribute('ProcessorArchitecture'))"
 

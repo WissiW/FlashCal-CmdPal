@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3" xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10" xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities" IgnorableNamespaces="uap uap3 rescap">
- <Identity Name="WissiW.FlashCalforCommandPalette" Publisher="CN=6A6E8279-EC0B-4D8F-8767-39707CF4319C" Version="1.0.0.0" ProcessorArchitecture="x64" />
+ <Identity Name="WissiW.FlashCalforCommandPalette" Publisher="CN=6A6E8279-EC0B-4D8F-8767-39707CF4319C" Version="1.0.2.0" ProcessorArchitecture="x64" />
  <Properties><DisplayName>FlashCal for Command Palette</DisplayName><PublisherDisplayName>WissiW</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
  <Resources><Resource Language="en-us" /></Resources>
