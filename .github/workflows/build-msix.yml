@@ -7,9 +7,9 @@ on:
     tags: ['v*']
 
 env:
-  FLASHCAL_TAG: v2.0.12
+  FLASHCAL_TAG: v2.0.13
   FLASHCAL_REPO: WissiW/FlashCal
-  APP_VERSION: 2.0.12.0  # Store version: must stay above 2.0.11.0 (already live in Microsoft Store)
+  APP_VERSION: 2.0.13.0  # Store version: must stay above 2.0.12.0 (already live in Microsoft Store)
 
 jobs:
   build:
