@@ -1,5 +1,7 @@
 using FlashCalCmdPal;
 
+using var _enScope = Strings.UseForTests(UiLang.En);
+
 int failures = 0;
 void Assert(bool ok, string name)
 {
@@ -129,6 +131,40 @@ File.WriteAllText(notPe, "not a program");
 Assert(FlashCalLocator.ReadVersion(notPe) is null, "ReadVersion: not a PE file");
 File.Delete(notPe);
 Assert(FlashCalLocator.ReadVersion(typeof(FlashCalClient).Assembly.Location) is not null, "ReadVersion: reads a real FileVersion");
+
+// ---- Simplified Chinese (beta) locale policy & glossary ----
+foreach (var tag in new[] { "zh-CN", "zh-cn", "zh_CN", "zh-SG", "zh-Hans", "zh-Hans-CN", "zh-Hans-SG", "ZH-HANS-HK" })
+    Assert(Strings.Resolve(tag) == UiLang.ZhHans, $"locale -> zh-Hans: {tag}");
+
+foreach (var tag in new[] { "zh-TW", "zh-HK", "zh-MO", "zh-Hant", "zh-Hant-TW", "zh-Hant-HK", "zh-Hant-MO", "zh", "en-US", "fr-FR", "", null })
+    Assert(Strings.Resolve(tag) == UiLang.En, $"locale -> en: {tag ?? "<null>"}");
+
+using (Strings.UseForTests(UiLang.ZhHans))
+{
+    Assert(Strings.JoinNextTitle == "加入下一场会议", "zh JoinNextTitle");
+    Assert(Strings.AgendaTitle == "今日及近期日程", "zh AgendaTitle");
+    Assert(Strings.CopySlotsTitle == "复制空闲时段", "zh CopySlotsTitle");
+    Assert(Strings.OpenFlashCalTitle == "打开 FlashCal", "zh OpenFlashCalTitle");
+    Assert(Strings.VerbJoin == "加入" && Strings.VerbCopy == "复制" && Strings.VerbOpen == "打开", "zh verbs match glossary");
+    Assert(Strings.PageNameAgenda == "日程", "zh page name Agenda");
+    Assert(FlashCalClient.Parse(Contract("failed")).State.Describe() == "上次同步失败。", "zh sync failed fallback");
+    Assert(FlashCalClient.DescribeJoin(0) == (true, "正在 FlashCal 中打开。"), "zh join exit 0");
+    Assert(FlashCalClient.DescribeJoin(3) == (false, "此会议没有加入链接。"), "zh join exit 3");
+    Assert(FlashCalClient.DescribeJoin(2) == (false, "FlashCal 无法打开此会议。请刷新日程后重试。"), "zh join exit 2");
+
+    // Date formatting matches FlashCal ZH_DATES[2] ("12月23日 周三") and relative 今天 / 明天
+    var today = new DateTime(2026, 12, 21);
+    Assert(Strings.FormatWhen(new DateTime(2026, 12, 21, 10, 0, 0), today) == "今天 10:00", "zh format today");
+    Assert(Strings.FormatWhen(new DateTime(2026, 12, 22, 9, 30, 0), today) == "明天 09:30", "zh format tomorrow");
+    Assert(Strings.FormatWhen(new DateTime(2026, 12, 23, 14, 15, 0), today) == "12月23日 周三 14:15", "zh format CLDR date");
+
+    // Copied free slots MUST remain verbatim from FlashCal (English) while the toast is zh-Hans
+    var zhSlots = okSlots.FreeSlots;
+    Assert(zhSlots.Kind == FreeSlotsKind.Copy && zhSlots.TextToCopy == okSlots.FreeSlotsText, "zh copied free slots stay verbatim (English)");
+    Assert(zhSlots.Message == "已复制空闲时段。", "zh free slots copied toast");
+    Assert(okNone.FreeSlots.Message == "今天没有剩余空闲时段，未复制内容。", "zh no free time toast");
+    Assert(okUncovered.FreeSlots.Message.StartsWith("当前无法判断你的空闲时段。") && okUncovered.FreeSlots.Message.Contains(okUncovered.FreeSlotsRefusal), "zh cant tell uses 你 and keeps reason");
+}
 
 // ---- Optional: the real engine against the fictional profiles (local runs only) ----
 // FLASHCAL_TEST_EXE = a FlashCal.exe (2.0.10+); FLASHCAL_TEST_DATA = a folder holding one

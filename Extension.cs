@@ -24,10 +24,10 @@ public sealed partial class FlashCalCommandsProvider : CommandProvider
         Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png");
         _commands =
         [
-            new CommandItem(new JoinNextMeetingCommand()) { Title = "Join next meeting", Subtitle = "Open the current or next meeting in FlashCal" },
-            new CommandItem(new AgendaPage()) { Title = "Today and upcoming agenda", Subtitle = "View upcoming meetings from FlashCal" },
-            new CommandItem(new CopyFreeSlotsCommand()) { Title = "Copy free slots", Subtitle = "Copy free time calculated by FlashCal" },
-            new CommandItem(new OpenFlashCalCommand()) { Title = "Open FlashCal", Subtitle = "Open the FlashCal flyout" },
+            new CommandItem(new JoinNextMeetingCommand()) { Title = Strings.JoinNextTitle, Subtitle = Strings.JoinNextSubtitle },
+            new CommandItem(new AgendaPage()) { Title = Strings.AgendaTitle, Subtitle = Strings.AgendaSubtitle },
+            new CommandItem(new CopyFreeSlotsCommand()) { Title = Strings.CopySlotsTitle, Subtitle = Strings.CopySlotsSubtitle },
+            new CommandItem(new OpenFlashCalCommand()) { Title = Strings.OpenFlashCalTitle, Subtitle = Strings.OpenFlashCalSubtitle },
         ];
     }
     public override ICommandItem[] TopLevelCommands() => _commands;
@@ -35,24 +35,24 @@ public sealed partial class FlashCalCommandsProvider : CommandProvider
 
 public sealed partial class JoinNextMeetingCommand : InvokableCommand
 {
-    public JoinNextMeetingCommand() { Name = "Join"; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
+    public JoinNextMeetingCommand() { Name = Strings.VerbJoin; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
     public override ICommandResult Invoke()
     {
         var agenda = new FlashCalClient().TryGetAgenda();
-        if (agenda is null) return CommandResult.ShowToast("FlashCal did not answer.");
+        if (agenda is null) return CommandResult.ShowToast(Strings.DidNotAnswer);
         var meeting = agenda.Meetings.FirstOrDefault(m => m.End >= DateTimeOffset.Now && m.HasJoinLink);
-        return meeting is null ? CommandResult.ShowToast(agenda.State.IsHealthy ? "No current or upcoming meeting with a join link." : agenda.State.Describe()) :
+        return meeting is null ? CommandResult.ShowToast(agenda.State.IsHealthy ? Strings.NoJoinableMeeting : agenda.State.Describe()) :
             CommandResult.ShowToast(new FlashCalClient().Join(meeting.Id).Detail);
     }
 }
 
 public sealed partial class CopyFreeSlotsCommand : InvokableCommand
 {
-    public CopyFreeSlotsCommand() { Name = "Copy"; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
+    public CopyFreeSlotsCommand() { Name = Strings.VerbCopy; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
     public override ICommandResult Invoke()
     {
         var agenda = new FlashCalClient().TryGetAgenda();
-        if (agenda is null) return CommandResult.ShowToast("FlashCal did not answer. Free slots are hidden.");
+        if (agenda is null) return CommandResult.ShowToast(Strings.DidNotAnswerNoSlots);
         var answer = agenda.FreeSlots;
         if (answer.Kind == FreeSlotsKind.Copy) ClipboardHelper.SetText(answer.TextToCopy);
         return CommandResult.ShowToast(answer.Message);
@@ -61,42 +61,35 @@ public sealed partial class CopyFreeSlotsCommand : InvokableCommand
 
 public sealed partial class OpenFlashCalCommand : InvokableCommand
 {
-    public OpenFlashCalCommand() { Name = "Open"; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
-    public override ICommandResult Invoke() => new FlashCalClient().OpenFlashCal() ? CommandResult.ShowToast("FlashCal opened.") : CommandResult.ShowToast("FlashCal is not installed.");
+    public OpenFlashCalCommand() { Name = Strings.VerbOpen; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
+    public override ICommandResult Invoke() => new FlashCalClient().OpenFlashCal() ? CommandResult.ShowToast(Strings.FlashCalOpened) : CommandResult.ShowToast(Strings.FlashCalNotInstalled);
 }
 
 public sealed partial class AgendaPage : ListPage
 {
-    public AgendaPage() { Title = "Today and upcoming agenda"; Name = "Agenda"; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
+    public AgendaPage() { Title = Strings.AgendaTitle; Name = Strings.PageNameAgenda; Icon = IconHelpers.FromRelativePath("Assets\\StoreLogo.png"); }
     public override IListItem[] GetItems()
     {
         var agenda = new FlashCalClient().TryGetAgenda();
-        if (agenda is null) return [new ListItem(new NoOpCommand()) { Title = "FlashCal did not answer", Subtitle = "Free slots and meetings are unavailable." }];
+        if (agenda is null) return [new ListItem(new NoOpCommand()) { Title = Strings.DidNotAnswerShort, Subtitle = Strings.UnavailableSubtitle }];
         var items = new List<IListItem>();
-        if (!agenda.State.IsHealthy) items.Add(new ListItem(new NoOpCommand()) { Title = $"Sync: {agenda.State.Status}", Subtitle = agenda.State.Describe() });
+        if (!agenda.State.IsHealthy) items.Add(new ListItem(new NoOpCommand()) { Title = Strings.SyncHeading(agenda.State.Status), Subtitle = agenda.State.Describe() });
         foreach (var m in agenda.Meetings)
         {
-            ICommandItem join = m.HasJoinLink ? new CommandItem(new JoinMeetingCommand(m.Id)) { Title = "Join meeting" } : new CommandItem(new NoOpCommand()) { Title = "No join link" };
-            items.Add(new ListItem(join.Command) { Title = m.Title, Subtitle = $"{When(m.Start)} · {m.CalendarId ?? "Calendar"}" });
+            ICommandItem join = m.HasJoinLink ? new CommandItem(new JoinMeetingCommand(m.Id)) { Title = Strings.JoinMeeting } : new CommandItem(new NoOpCommand()) { Title = Strings.NoJoinLink };
+            items.Add(new ListItem(join.Command) { Title = m.Title, Subtitle = $"{When(m.Start)} · {m.CalendarId ?? Strings.CalendarFallback}" });
         }
         return items.ToArray();
     }
 
-    // Compact, human time label: "10:00" today, "Tomorrow 10:00", otherwise "Thu 25 Dec 10:00".
+    // Compact, human time label: "Today 10:00" / "今天 10:00", "Tomorrow 10:00" / "明天 10:00", otherwise locale date + HH:mm.
     private static string When(DateTimeOffset start)
-    {
-        var local = start.LocalDateTime;
-        var today = DateTime.Today;
-        var day = local.Date == today ? "Today"
-            : local.Date == today.AddDays(1) ? "Tomorrow"
-            : local.ToString("ddd d MMM", System.Globalization.CultureInfo.CurrentCulture);
-        return $"{day} {local:HH:mm}";
-    }
+        => Strings.FormatWhen(start.LocalDateTime, DateTime.Today);
 }
 
 public sealed partial class JoinMeetingCommand : InvokableCommand
 {
     private readonly string _id;
-    public JoinMeetingCommand(string id) { _id = id; Name = "Join"; }
+    public JoinMeetingCommand(string id) { _id = id; Name = Strings.VerbJoin; }
     public override ICommandResult Invoke() => CommandResult.ShowToast(new FlashCalClient().Join(_id).Detail);
 }

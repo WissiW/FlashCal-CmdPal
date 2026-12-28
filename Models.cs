@@ -18,13 +18,13 @@ public sealed record SyncState(string Status, string? LastSyncIso, string StaleR
     /// <summary>One honest line for the UI; never invents data for a refused state.</summary>
     public string Describe() => Status switch
     {
-        "ok" => "Calendar is up to date.",
-        "empty" => string.IsNullOrWhiteSpace(StaleReason) ? "No calendar data yet." : StaleReason,
-        "stale" => string.IsNullOrWhiteSpace(StaleReason) ? "Calendar data is out of date." : StaleReason,
-        "failed" => string.IsNullOrWhiteSpace(StaleReason) ? "The last sync failed." : StaleReason,
-        "unknown" => string.IsNullOrWhiteSpace(StaleReason) ? "Sync state is unknown." : StaleReason,
-        "missing" => string.IsNullOrWhiteSpace(StaleReason) ? "FlashCal is not installed." : StaleReason,
-        _ => string.IsNullOrWhiteSpace(StaleReason) ? $"Sync state: {Status}." : StaleReason,
+        "ok" => Strings.SyncOk,
+        "empty" => string.IsNullOrWhiteSpace(StaleReason) ? Strings.SyncEmpty : StaleReason,
+        "stale" => string.IsNullOrWhiteSpace(StaleReason) ? Strings.SyncStale : StaleReason,
+        "failed" => string.IsNullOrWhiteSpace(StaleReason) ? Strings.SyncFailed : StaleReason,
+        "unknown" => string.IsNullOrWhiteSpace(StaleReason) ? Strings.SyncUnknown : StaleReason,
+        "missing" => string.IsNullOrWhiteSpace(StaleReason) ? Strings.FlashCalNotInstalled : StaleReason,
+        _ => string.IsNullOrWhiteSpace(StaleReason) ? Strings.SyncOther(Status) : StaleReason,
     };
 }
 
@@ -61,20 +61,18 @@ public enum FreeSlotsKind { Copy, NoFreeTime, CantTell }
 /// <summary>One answer for "Copy free slots": the text to copy (Copy only) and the toast line.</summary>
 public sealed record FreeSlotsAnswer(FreeSlotsKind Kind, string TextToCopy, string Message)
 {
-    public static FreeSlotsAnswer Copy(string text) => new(FreeSlotsKind.Copy, text, "Free slots copied.");
+    public static FreeSlotsAnswer Copy(string text) => new(FreeSlotsKind.Copy, text, Strings.FreeSlotsCopied);
 
-    public static readonly FreeSlotsAnswer NoFreeTime = new(FreeSlotsKind.NoFreeTime, "", "No free time left today. Nothing copied.");
+    public static FreeSlotsAnswer NoFreeTime => new(FreeSlotsKind.NoFreeTime, "", Strings.NoFreeTimeToday);
 
     public static FreeSlotsAnswer CantTell(string reason)
-        => new(FreeSlotsKind.CantTell, "", $"Can't tell your free time right now. {reason.Trim()}".Trim());
+        => new(FreeSlotsKind.CantTell, "", Strings.CantTellFreeTime(reason));
 }
 
 /// <summary>What the extension can honestly report when FlashCal itself is not installed.</summary>
 public static class FlashCalStates
 {
-    public static readonly SyncState Missing = new(
-        "missing", null, "FlashCal is not installed on this PC. Install FlashCal to see your calendar.", false);
+    public static SyncState Missing => new("missing", null, Strings.FlashCalNotInstalledLong, false);
 
-    public static readonly SyncState FailedToRead = new(
-        "failed", null, "FlashCal did not answer. Free slots are hidden.", false);
+    public static SyncState FailedToRead => new("failed", null, Strings.DidNotAnswerNoSlots, false);
 }

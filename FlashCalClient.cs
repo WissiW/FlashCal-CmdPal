@@ -110,8 +110,8 @@ public sealed class FlashCalClient
     public (bool Ok, string Detail) Join(string eventId)
     {
         var exe = ExecutablePath;
-        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return (false, "FlashCal is not installed.");
-        if (string.IsNullOrWhiteSpace(eventId) || LooksLikeUrl(eventId)) return (false, "No meeting selected.");
+        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe)) return (false, Strings.FlashCalNotInstalled);
+        if (string.IsNullOrWhiteSpace(eventId) || LooksLikeUrl(eventId)) return (false, Strings.NoMeetingSelected);
 
         try
         {
@@ -123,18 +123,18 @@ public sealed class FlashCalClient
                 CreateNoWindow = true,
             };
             using var p = Process.Start(psi);
-            if (p is null) return (false, "FlashCal could not be started.");
+            if (p is null) return (false, Strings.CouldNotStart);
             var outTask = p.StandardOutput.ReadToEndAsync();
             if (!p.WaitForExit(5000))
             {
                 try { p.Kill(entireProcessTree: true); } catch { /* already gone */ }
-                return (false, "FlashCal did not answer.");
+                return (false, Strings.DidNotAnswer);
             }
             return DescribeJoin(p.ExitCode);
         }
         catch
         {
-            return (false, "FlashCal did not answer.");
+            return (false, Strings.DidNotAnswer);
         }
     }
 
@@ -144,10 +144,10 @@ public sealed class FlashCalClient
     /// </summary>
     public static (bool Ok, string Detail) DescribeJoin(int exitCode) => exitCode switch
     {
-        0 => (true, "Opening in FlashCal."),
-        3 => (false, "This meeting has no join link."),
-        2 => (false, "FlashCal could not open this meeting. Refresh the agenda and try again."),
-        _ => (false, "FlashCal could not join that meeting."),
+        0 => (true, Strings.JoinOpening),
+        3 => (false, Strings.JoinNoLink),
+        2 => (false, Strings.JoinRefresh),
+        _ => (false, Strings.JoinFailed),
     };
 
     /// <summary>Asks FlashCal to open its own flyout.</summary>
