@@ -58,6 +58,8 @@ catch (System.Text.Json.JsonException) { Assert(true, "malformed json rejected")
 Assert(FlashCalClient.LooksLikeUrl("https://teams.microsoft.com/l/meetup-join/x"), "url detected");
 Assert(FlashCalClient.LooksLikeUrl("zoommtg://zoom.us/join"), "custom scheme detected");
 Assert(!FlashCalClient.LooksLikeUrl("e1"), "plain id is not a url");
+Assert(!FlashCalClient.LooksLikeUrl("ics:feed1::uid-42@calendar.example.com"), "ics id with @ is not a url");
+Assert(!FlashCalClient.LooksLikeUrl("ics:feed1::2026/12/meeting-7@example.org"), "ics id with @ and / is not a url");
 
 // Missing executable must be an honest absence, never a crash.
 var absent = new FlashCalClient(() => null);
