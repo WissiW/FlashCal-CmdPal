@@ -7,9 +7,13 @@ on:
     tags: ['v*']
 
 env:
-  FLASHCAL_TAG: v2.0.15
+  FLASHCAL_TAG: v2.0.16
   FLASHCAL_REPO: WissiW/FlashCal
-  APP_VERSION: 2.0.15.0  # Store version: must stay above 2.0.14.0
+  APP_VERSION: 2.0.16.0  # Store version: must stay above 2.0.15.0 (already live in Microsoft Store)
+  FLASHCAL_ZIP_SHA256_X64: b8c0c0a473e010cafa3eb30cdc57f81bfac326c30738cbab80a7e6486aa514d0
+  FLASHCAL_ZIP_SHA256_ARM64: bb2fbcf4c3003c7b001693c93a21ca3bfbd96080361b44c4477173c2298e5ee6
+  FLASHCAL_EXE_SHA256_X64: 8b26e9db78349ce483286850006348cab2c4c8dfd68f8d5d1e0cfff529057848
+  FLASHCAL_EXE_SHA256_ARM64: a226664be7126346c05eb1d14efe607c466613e94ff3fb945d1dc1949b9705e4
 
 jobs:
   build:
@@ -54,13 +58,22 @@ jobs:
       - name: Fetch the FlashCal engine from its release
         shell: pwsh
         run: |
-          $asset = if ('${{ matrix.rid }}' -eq 'win-arm64') { 'FlashCal-win-arm64.zip' } else { 'FlashCal-win-x64.zip' }
+          $isArm64 = '${{ matrix.rid }}' -eq 'win-arm64'
+          $asset = if ($isArm64) { 'FlashCal-win-arm64.zip' } else { 'FlashCal-win-x64.zip' }
+          $expectedZip = if ($isArm64) { $env:FLASHCAL_ZIP_SHA256_ARM64 } else { $env:FLASHCAL_ZIP_SHA256_X64 }
+          $expectedExe = if ($isArm64) { $env:FLASHCAL_EXE_SHA256_ARM64 } else { $env:FLASHCAL_EXE_SHA256_X64 }
           $url = "https://github.com/$env:FLASHCAL_REPO/releases/download/$env:FLASHCAL_TAG/$asset"
           Write-Host "Downloading $url"
           Invoke-WebRequest -Uri $url -OutFile flashcal.zip -UseBasicParsing
+          $actualZip = (Get-FileHash flashcal.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualZip -ne $expectedZip.ToLowerInvariant()) { throw "SHA-256 mismatch for ${asset}: expected $expectedZip, got $actualZip" }
+          Write-Host "Verified $asset SHA-256: $actualZip"
           Expand-Archive flashcal.zip -DestinationPath flashcal-extract -Force
           $exe = Get-ChildItem flashcal-extract -Recurse -Filter 'FlashCal.exe' | Select-Object -First 1
           if (-not $exe) { throw "FlashCal.exe not found in $asset" }
+          $actualExe = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualExe -ne $expectedExe.ToLowerInvariant()) { throw "SHA-256 mismatch for FlashCal.exe (${asset}): expected $expectedExe, got $actualExe" }
+          Write-Host "Verified FlashCal.exe SHA-256: $actualExe"
           New-Item -ItemType Directory -Force payload | Out-Null
           Copy-Item $exe.FullName payload/FlashCal.exe -Force
           Write-Host "Engine staged: $((Get-Item payload/FlashCal.exe).Length) bytes"
@@ -136,9 +149,13 @@ jobs:
           $url = "https://github.com/$env:FLASHCAL_REPO/releases/download/$env:FLASHCAL_TAG/FlashCal-win-arm64.zip"
           Write-Host "Downloading $url"
           Invoke-WebRequest -Uri $url -OutFile flashcal.zip -UseBasicParsing
+          $actualZip = (Get-FileHash flashcal.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualZip -ne $env:FLASHCAL_ZIP_SHA256_ARM64.ToLowerInvariant()) { throw "SHA-256 mismatch for FlashCal-win-arm64.zip: got $actualZip" }
           Expand-Archive flashcal.zip -DestinationPath flashcal-extract -Force
           $exe = Get-ChildItem flashcal-extract -Recurse -Filter 'FlashCal.exe' | Select-Object -First 1
           if (-not $exe) { throw "FlashCal.exe not found in FlashCal-win-arm64.zip" }
+          $actualExe = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actualExe -ne $env:FLASHCAL_EXE_SHA256_ARM64.ToLowerInvariant()) { throw "SHA-256 mismatch for ARM64 FlashCal.exe: got $actualExe" }
           ./scripts/engine-smoke.ps1 -Exe $exe.FullName -Tag $env:FLASHCAL_TAG -Arch arm64
 
   bundle:
